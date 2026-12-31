@@ -6,5 +6,5 @@
     "start": "node index.js",
     "test": "node --test"
   },
-  "version": "0.2.5"
+  "version": "0.3.0"
 }

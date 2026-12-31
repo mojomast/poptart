@@ -10,23 +10,25 @@ spec = importlib.util.spec_from_file_location('poptart_test_bridge',ROOT/'integr
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
 
-class FakeCtx:
-    def __init__(self): self.tools = []; self.skills = []
-    def register_tool(self, *, name, toolset, schema, handler): self.tools.append((name,handler))
-    def register_skill(self, name, path): self.skills.append((name,path))
-
-class NewCtx(FakeCtx):
-    def register_tool(self, *, name, toolset, schema, handler, output_schema):
-        self.output = output_schema
-        self.tools.append((name,handler))
-
 class PluginTests(unittest.TestCase):
-    def test_registration_signature_gate(self):
-        for cls in [FakeCtx,NewCtx]:
-            ctx = cls(); bridge.register(ctx)
-            self.assertEqual([x[0] for x in ctx.tools],['poptart_studio'])
-            self.assertEqual(ctx.skills[0][0],'strudel-studio')
-        self.assertEqual(NewCtx().tools,[])
+    def test_sdk_registration(self):
+        import sys
+        from hermes_sdk.testing import TestHost
+
+        package = ROOT / 'integration' / 'hermes'
+        spec = importlib.util.spec_from_file_location(
+            'poptart_sdk_test', package / '__init__.py',
+            submodule_search_locations=[str(package)])
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        self.assertFalse(hasattr(module, 'register'))
+        self.assertEqual([tool.name for tool in module.plugin.tools], ['poptart_studio'])
+        self.assertEqual(module.plugin.tools[0].toolset, 'poptart')
+        self.assertEqual([item.name for item in module.plugin.extensions], ['strudel-studio'])
+        with TestHost(module.plugin) as host:
+            result = json.loads(host.call_tool('poptart_studio', {}))
+        self.assertEqual(result['code'], 'VALIDATION_ERROR')
 
     def test_strict_validation_before_network(self):
         invalid = [None,{}, {'op':'create','input':{'title':'x','code':'silence','tempo':float('nan'),'sections':[]}}, {'op':'delete','input':{}},{'op':'list','input':{'extra':1}},

@@ -8,7 +8,6 @@ try:
     import msvcrt
 except ImportError:  # POSIX
     msvcrt = None
-import inspect
 import json
 import os
 from pathlib import Path
@@ -20,6 +19,14 @@ import urllib.request
 
 NAME = 'hermes-strudel-studio'
 ROOT = Path(__file__).resolve().parent
+
+if __package__:
+    from . import hermes_adapter as _sdk
+else:  # The dashboard loads this file directly.
+    import importlib.util as _importlib_util
+    _spec = _importlib_util.spec_from_file_location("poptart_backend_hermes_adapter", ROOT / "hermes_adapter.py")
+    _sdk = _importlib_util.module_from_spec(_spec)
+    _spec.loader.exec_module(_sdk)
 OPS = {'list':'track.list', 'get':'track.get', 'create':'track.create', 'update':'track.update',
        'snapshot':'snapshot.create', 'snapshots':'snapshot.list', 'restore':'snapshot.restore',
        'analyze':'analyze_track', 'export':'export_track', 'sections':'list_sections', 'update_section':'update_section'}
@@ -47,8 +54,7 @@ def failure(code, error, fix):
 
 
 def data_dir():
-    from plugins.plugin_storage import plugin_data_dir
-    return plugin_data_dir(NAME)
+    return _sdk.data_dir()
 
 
 def _request(port, token, request):
@@ -165,10 +171,3 @@ def invoke(args, **kwargs):
     except Exception:
         # Never include HTTP headers, environment or secret-bearing exception details.
         return json.dumps(failure('SERVICE_UNAVAILABLE','Local music service is unavailable','Check build, Node and private plugin-data/service.log. If previously started, obtain approval before any service restart.'))
-
-
-def register(ctx):
-    options = dict(name='poptart_studio',toolset='poptart',schema=SCHEMA,handler=invoke)
-    if 'output_schema' in inspect.signature(ctx.register_tool).parameters: options['output_schema']=OUTPUT
-    ctx.register_tool(**options)
-    ctx.register_skill('strudel-studio', ROOT/'skills'/'strudel-studio'/'SKILL.md')

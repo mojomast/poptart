@@ -26,6 +26,11 @@ def test_authenticated_bootstrap_never_returns_sidecar_url_or_token():
 def test_versioned_entrypoint_preserves_namespace_routes():
     spec=importlib.util.spec_from_file_location('poptart_v2_test',ROOT/'dashboard/plugin_api_v2.py')
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-    assert sorted(route.path for route in module.router.routes)==['/bootstrap','/tool']
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    app.include_router(module.dashboard_backend.build_router(SimpleNamespace(services=None)))
+    assert sorted(app.openapi()['paths']) == ['/bootstrap', '/tool']
     manifest=json.loads((ROOT/'dashboard/manifest.json').read_text())
     assert manifest['api']=='plugin_api_v2.py'
