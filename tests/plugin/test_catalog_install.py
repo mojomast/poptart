@@ -10,6 +10,7 @@ import types
 from unittest.mock import Mock, patch
 
 import pytest
+from hermes_sdk.testing import TestHost
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,31 +23,20 @@ def load_package(path, name):
     return module
 
 
-class Context:
-    def __init__(self):
-        self.tools = {}
-        self.skills = {}
-
-    def register_tool(self, *, name, toolset, schema, handler):
-        self.tools[name] = handler
-
-    def register_skill(self, name, path):
-        self.skills[name] = path.read_text()  # Missing SKILL.md must fail registration.
-
-
 def exercise_install(path, data, name='isolated_poptart'):
     module = load_package(path, name)
-    ctx = Context()
-    module.register(ctx)
-    assert list(ctx.tools) == ['poptart_studio']
-    assert 'poptart_studio' in ctx.skills['strudel-studio']
+    assert not hasattr(module, 'register')
+    assert [tool.name for tool in module.plugin.tools] == ['poptart_studio']
+    skills = {item.name: (path / item.path).read_text() for item in module.plugin.extensions}
+    assert 'poptart_studio' in skills['strudel-studio']
     for file in ['guest-document.html', 'guest-build.json', 'service/index.js',
                  'service/token.js', 'service/store.js', 'service/package.json']:
         assert (path / file).is_file(), file
     bridge = sys.modules[name + '.bridge']
     try:
         with patch.object(bridge, 'data_dir', return_value=data):
-            result = json.loads(ctx.tools['poptart_studio']({'op': 'list', 'input': {}}))
+            with TestHost(module.plugin) as host:
+                result = json.loads(host.call_tool('poptart_studio', {'op': 'list', 'input': {}}))
             assert result['ok'], result
             assert result['data'] == []
     finally:
@@ -77,7 +67,7 @@ def test_import_without_fcntl_and_windows_lock(tmp_path):
 
 def test_no_lock_backend_fails_closed(tmp_path):
     module = load_package(ROOT / 'integration/hermes', 'unsupported_poptart')
-    module.register(Context())
+    assert [tool.name for tool in module.plugin.tools] == ['poptart_studio']
     bridge = sys.modules['unsupported_poptart.bridge']
     with patch.object(bridge, 'fcntl', None), patch.object(bridge, 'msvcrt', None):
         with pytest.raises(RuntimeError, match='startup lock'):
